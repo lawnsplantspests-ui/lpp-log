@@ -5,6 +5,8 @@
 // 2026-10-14: wrong-password limit (see "App password" below). Needs a new deployment
 //   version; the web app URL stays the same.
 //
+// 2026-12-09: updateCustomerContact (FieldPro customer form: phone, email, trees, bare ground).
+//
 // v10 changes (Oct 2026):
 //   - getLog returns Job Start / Job End (the LPP Log's job timer).
 //
@@ -198,7 +200,8 @@ function doPost(e) {
     // Customers columns:
     //  1 ID | 2 Name | 3 SqFt_Lawn | 4 SqFt_PHC | 5 SqFt_Pest | 6 SqFt_Aquatic
     //  7 Address | 8 City | 9 State | 10 Zip | 11 Phone | 12 Email | 13 UpdatedAt
-    // Only 1-6 and 13 are ever written here. Never touch 7-12.
+    // addCustomer/updateCustomer write only 1-6 and 13; updateCustomerAddress writes 7-10;
+    // updateCustomerContact writes Phone, Email, TreeShrubCount, SqFt_BareGround (found by header).
     if (action === 'addCustomer') {
       var sheet = getOrCreate(ss, 'Customers');
       ensureCustomerHeader(sheet);
@@ -255,6 +258,50 @@ function doPost(e) {
         }
       }
       return json({ status:'error', message:'Customer id not found: '+data.id });
+    }
+
+    // Phone, email, tree/shrub count and bare ground from FieldPro's customer form (Dec 2026).
+    // Only the fields sent are written; a field sent as '' clears that cell. Columns are found by
+    // header name (SoilTracks adds "Archived" at the end, so positions past 13 are not fixed);
+    // TreeShrubCount and SqFt_BareGround are added at the end the first time they are needed.
+    if (action === 'updateCustomerContact') {
+      var lock = LockService.getScriptLock();
+      lock.waitLock(20000);
+      try {
+        var sheet = getOrCreate(ss, 'Customers');
+        var hdr = sheet.getRange(1,1,1,sheet.getLastColumn()).getValues()[0];
+        var norm = function(s){ return String(s).trim().toLowerCase().replace(/[_\s]/g,''); };
+        var colOf = function(name) {
+          var want = norm(name);
+          for (var c = 0; c < hdr.length; c++) if (norm(hdr[c]) === want) return c + 1;
+          return 0;
+        };
+        var ids = sheet.getRange(1, colOf('ID') || 1, sheet.getLastRow(), 1).getValues();
+        var rowC = 0;
+        for (var r = 1; r < ids.length; r++) if (String(ids[r][0]) === String(data.id)) { rowC = r + 1; break; }
+        if (!rowC) return json({ status:'error', message:'Customer id not found: '+data.id });
+        var fields = [
+          { key:'phone',          header:'Phone',           text:true  },
+          { key:'email',          header:'Email',           text:true  },
+          { key:'treeShrubCount', header:'TreeShrubCount',  text:false },
+          { key:'bareGroundSqft', header:'SqFt_BareGround', text:false }
+        ];
+        var wrote = [];
+        fields.forEach(function(f) {
+          if (data[f.key] === undefined || data[f.key] === null) return;
+          var col = colOf(f.header);
+          if (!col) { col = hdr.length + 1; sheet.getRange(1, col).setValue(f.header); hdr.push(f.header); }
+          var cell = sheet.getRange(rowC, col);
+          var val = String(data[f.key]).trim();
+          if (f.text) { cell.setNumberFormat('@'); cell.setValue(val); }
+          else cell.setValue(val === '' ? '' : (isNaN(Number(val)) ? val : Number(val)));
+          wrote.push(f.header);
+        });
+        if (wrote.length) sheet.getRange(rowC, colOf('UpdatedAt') || 13).setValue(new Date().toISOString());
+        return json({ status:'ok', wrote: wrote });
+      } finally {
+        lock.releaseLock();
+      }
     }
 
     if (action === 'deleteCustomer') {

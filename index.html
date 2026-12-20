@@ -813,6 +813,11 @@ function restoreArchiveFromSheets(){
       availableTabs = (d.tabs || []).filter(function(t){
         return nonLogTabs.indexOf(t) < 0 && t.indexOf('FP_') !== 0;
       });
+      // Newest month first by date (the sheet's list is alphabetical: Sep before Oct, Jan_2027 among 2026)
+      availableTabs.sort(function(a, b){
+        var ka = monthKeyFromTab(a) || '', kb = monthKeyFromTab(b) || '';
+        return ka < kb ? 1 : ka > kb ? -1 : 0;
+      });
       setSUI('ok','synced ✓');
       renderArchive();
       renderTotals();
@@ -891,7 +896,7 @@ function blanket24DCount(cust){
 }
 
 // Fetch a specific month tab from Sheets and merge into archive
-var APP_BUILD = '2026-11-02-a';
+var APP_BUILD = '2026-12-20-a';
 (function(){ setTimeout(function(){ var v=document.getElementById('appVer'); if(v) v.textContent='v'+APP_BUILD; }, 0); })();
 // Is a newer copy of this page on the server than the one this phone is running? Checked on open, when the app comes back to the front, and every 20 minutes.
 function checkForUpdate(){

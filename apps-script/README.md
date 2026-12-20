@@ -7,7 +7,8 @@ Google does not version it the way GitHub does, so copies are kept here by hand.
 | File | What it is |
 |---|---|
 | `lpp-log-backend-v10.gs` | The backend as of 2026-10-03 (v9 + getLog returns Job Start / Job End) |
-| `nightly-backup.gs` | Makes a dated copy of the sheet every night |
+| `nightly-backup.gs` | Makes a dated copy of the sheet every night (keeps the newest 30) |
+| `year-end-archive.gs` | Every Jan 5th: saves last year's month tabs as a final-record sheet + PDF, then hides those tabs |
 
 ## Whenever the Apps Script changes
 
@@ -36,3 +37,20 @@ keep working during a pause. One device gets 10 wrong tries an hour. The
 remembered devices sit in Script Properties as `KNOWN_DEVICES` (hashed); it is
 safe to delete that property, and changing `APP_KEY` forgets them all anyway.
 Settings are the `PW_…` lines near the top of the script.
+
+## Years and month tabs (2026-12-20)
+
+- One sheet for every year. Each entry goes to the tab for its own date
+  (`Mon_YYYY`, e.g. `Jan_2027`); the tab is made with headers on the first
+  entry of a month. Customers, Products and Services are not per-year.
+- Don't start a new spreadsheet each year: LPP Log and FieldPro find tabs by
+  name. FieldPro reads this year's and last year's tabs.
+- Every January 5th `year-end-archive.gs` saves last year's tabs to the Drive
+  folder "LPP Log Year-End Records" (sheet + PDF) and hides them in the live
+  sheet. Hidden tabs still load in both apps.
+- PA requires keeping application records at least 3 years
+  (7 Pa. Code § 128.35(e)). Keep the year-end records; never delete them.
+- About every 3 years (first time: early 2030, for 2026), the oldest year can
+  come out of the live sheet to keep it fast, once its final record is
+  confirmed in Drive. Keep the current and last year in the live sheet
+  (FieldPro uses last year's rates). Ask Devon before deleting any tab.

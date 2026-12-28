@@ -213,6 +213,7 @@ body{background:var(--bg);color:var(--txt);font-family:var(--sans)}
 <div class="pg on" id="pg-new"><div class="body">
   <div class="lbl">Customer</div>
   <div class="fld"><label>CUSTOMER NAME ★</label><select id="cSel" onchange="onCust()"></select></div>
+  <div class="fld" id="jobNameFld" style="display:none"><label>NAME FOR THIS JOB ★</label><input type="text" id="jobNameIn" placeholder="customer's first and last name" autocomplete="off" autocapitalize="words" oninput="this.parentNode.style.borderColor=this.style.borderColor=''"></div>
   <div class="fld" id="siteAddrFld" style="display:none"><label>SITE ADDRESS ★</label><input type="text" id="siteAddrIn" placeholder="street, city, state zip" oninput="onSiteAddrEdit()"></div>
   <div id="custAddr" style="display:none;font-size:11px;font-family:var(--mono);margin:-4px 0 8px 2px;line-height:1.6"></div>
   <div class="fld" id="sqFld" style="display:none"><label id="sqLbl">SQ FT</label>
@@ -896,7 +897,7 @@ function blanket24DCount(cust){
 }
 
 // Fetch a specific month tab from Sheets and merge into archive
-var APP_BUILD = '2026-12-22-c';
+var APP_BUILD = '2026-12-28-a';
 (function(){ setTimeout(function(){ var v=document.getElementById('appVer'); if(v) v.textContent='v'+APP_BUILD; }, 0); })();
 // Is a newer copy of this page on the server than the one this phone is running? Checked on open, when the app comes back to the front, and every 20 minutes.
 function checkForUpdate(){
@@ -1986,7 +1987,7 @@ document.addEventListener('input', function(ev){ if(ev.target && ev.target.id ==
 // So the Entry tab is kept on this phone as it is filled in and put back when the page opens again (same day, into an
 // empty form). Add to Today's Log, or clearing both the customer and the service, throws it away.
 var DRAFT_KEY = 'pda_entry_draft';
-var DRAFT_IDS = ['sqLawn','sqPHC','sqPest','sqAquatic','spotSqIn','galIn','onetimeSqIn','nts','siteOv'];
+var DRAFT_IDS = ['sqLawn','sqPHC','sqPest','sqAquatic','spotSqIn','galIn','onetimeSqIn','nts','siteOv','jobNameIn'];
 var DRAFT_WX = ['wxC','wxT','wxW'];
 var draftReady = false;   // nothing is saved until the last draft has had its chance to come back
 function dbhRowsRaw(){
@@ -2188,6 +2189,20 @@ function clearSiteAddr(){
   var i=document.getElementById('siteAddrIn');
   if(i) i.value='';
 }
+// 'Bees' is one customer standing in for many nest jobs, and the record has to name the customer
+// (128.35(a)(2)), so those entries ask who it was. The name goes in the notes.
+function needsJobName(c){ return String(c||'').trim().toLowerCase() === 'bees'; }
+function jobName(){
+  var i=document.getElementById('jobNameIn');
+  return i ? String(i.value||'').replace(/\s*\|\s*/g,' ').trim() : '';
+}
+function showJobName(clear){
+  var f=document.getElementById('jobNameFld'), i=document.getElementById('jobNameIn');
+  if(!f||!i) return;
+  if(clear) i.value='';
+  f.style.borderColor=i.style.borderColor='';
+  f.style.display=needsJobName(document.getElementById('cSel').value)?'block':'none';
+}
 // What goes on the record: whatever is in the box.
 function enteredSiteAddress(){
   var i=document.getElementById('siteAddrIn');
@@ -2225,6 +2240,7 @@ function onCust(){
   clearAmtOverrides();
   clearProdSwap();
   clearSiteAddr();
+  showJobName(true);
   clock(); renderJob();
   var name=document.getElementById('cSel').value;
   var svc=document.getElementById('sSel').value;
@@ -2426,6 +2442,12 @@ function addEntry(){var cust=document.getElementById('cSel').value;var svc=docum
     toast('⚠ Spot spray sq ft is required');
     return;
   }
+  if(needsJobName(cust) && !/[a-z]{2,}/i.test(jobName())){
+    var jnf=document.getElementById('jobNameFld'), jni=document.getElementById('jobNameIn');
+    jnf.style.display='block'; jnf.style.borderColor='var(--red)'; jni.style.borderColor='var(--red)'; jnf.scrollIntoView({block:'center'}); jni.focus();
+    toast("⚠ Enter the customer's name for this job");
+    return;
+  }
   // The property address is a required field on the record (128.35(a)(2)).
   if(!(enteredSiteAddress()||siteAddressFor(cust))){
     var saf=document.getElementById('siteAddrFld'); if(saf){ saf.style.display='block'; saf.style.borderColor='var(--red)'; }
@@ -2471,7 +2493,7 @@ function addEntry(){var cust=document.getElementById('cSel').value;var svc=docum
     toast('⚠ Over the '+CAP_PER_YEAR+'-per-year blanket 2,4-D cap for this site');
   }
   var tu=totals.some(Boolean)?totals.map(function(t){return t||'—';}).join(' + '):'';
-  var mixed=eff.map(function(p,pi){var m=calcMixed(p.rate,svcSq[pi]);var gl0=currentGallons();if(!m&&gl0&&/record gal/i.test(p.totalMixed||''))m=fmtAmt(parseFloat(gl0),parseFloat(gl0),'gal',' spray mix');return m;}).filter(Boolean);var entry={id:Date.now(),customer:cust,service:svc,date:when.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}),time:fmtClock(when.getTime()),sqFt:sqFt,spotSqFt:spotSqFt,totalUsed:tu,weather:document.getElementById('wxC').value,temp:wxTemp?(wxTemp+'°F'):'',wind:document.getElementById('wxW').value,product:combined.product,activeIng:combined.activeIng,epa:combined.epa,rate:combined.rate,totalMixed:(mixed.length?mixed.join(' + '):combined.totalMixed),method:combined.method,targetPest:combined.targetPest,appSite:appSite,dbhIn:dbhIn||'',jobStart:jobTimes(cust,curSite(cust)).s,jobEnd:jobTimes(cust,curSite(cust)).e,siteAddress:(enteredSiteAddress()||siteAddressFor(cust)),notes:(function(){var n=userN?d.notes+' | '+userN:d.notes; var gl=currentGallons(); if(gl) n+=' | Gallons sprayed: '+gl; if(!dbhIn) return n; var rd=dbhRowsDetail(), cnt=rd.reduce(function(a,x){return a+x.c;},0), lab=rd.some(function(x){return x.label;}); return n+' | DBH treated: '+dbhIn+' in'+((cnt>1||lab)?' ('+cnt+(cnt===1?' tree: ':' trees: ')+rd.map(function(x){ return (x.c>1?x.c+' x '+x.d:String(x.d))+(x.label?' '+x.label:''); }).join(' + ')+')':'');})(),synced:false};queue.push(entry);saveQ();jobUsed(cust,svc,entry.siteAddress);renderLog();syncEntry(entry);clearAmtOverrides();clearProdSwap();clearSiteAddr();appWhenReset();toast('✓ Added to log');try{localStorage.removeItem(DRAFT_KEY);}catch(e){}document.getElementById('cSel').value='';document.getElementById('sSel').value='';['sqLawn','sqPHC','sqPest','sqAquatic'].forEach(function(id){
+  var mixed=eff.map(function(p,pi){var m=calcMixed(p.rate,svcSq[pi]);var gl0=currentGallons();if(!m&&gl0&&/record gal/i.test(p.totalMixed||''))m=fmtAmt(parseFloat(gl0),parseFloat(gl0),'gal',' spray mix');return m;}).filter(Boolean);var entry={id:Date.now(),customer:cust,service:svc,date:when.toLocaleDateString('en-US',{month:'2-digit',day:'2-digit',year:'numeric'}),time:fmtClock(when.getTime()),sqFt:sqFt,spotSqFt:spotSqFt,totalUsed:tu,weather:document.getElementById('wxC').value,temp:wxTemp?(wxTemp+'°F'):'',wind:document.getElementById('wxW').value,product:combined.product,activeIng:combined.activeIng,epa:combined.epa,rate:combined.rate,totalMixed:(mixed.length?mixed.join(' + '):combined.totalMixed),method:combined.method,targetPest:combined.targetPest,appSite:appSite,dbhIn:dbhIn||'',jobStart:jobTimes(cust,curSite(cust)).s,jobEnd:jobTimes(cust,curSite(cust)).e,siteAddress:(enteredSiteAddress()||siteAddressFor(cust)),notes:(function(){var n=(needsJobName(cust)?(d.notes||'')+' | Customer: '+jobName():d.notes)+(userN?' | '+userN:''); var gl=currentGallons(); if(gl) n+=' | Gallons sprayed: '+gl; if(!dbhIn) return n; var rd=dbhRowsDetail(), cnt=rd.reduce(function(a,x){return a+x.c;},0), lab=rd.some(function(x){return x.label;}); return n+' | DBH treated: '+dbhIn+' in'+((cnt>1||lab)?' ('+cnt+(cnt===1?' tree: ':' trees: ')+rd.map(function(x){ return (x.c>1?x.c+' x '+x.d:String(x.d))+(x.label?' '+x.label:''); }).join(' + ')+')':'');})(),synced:false};queue.push(entry);saveQ();jobUsed(cust,svc,entry.siteAddress);renderLog();syncEntry(entry);clearAmtOverrides();clearProdSwap();clearSiteAddr();appWhenReset();toast('✓ Added to log');try{localStorage.removeItem(DRAFT_KEY);}catch(e){}document.getElementById('cSel').value='';showJobName(true);document.getElementById('sSel').value='';['sqLawn','sqPHC','sqPest','sqAquatic'].forEach(function(id){
     var el=document.getElementById(id);
     if(el){el.value='';el.style.cssText='';}
   });
